@@ -1,0 +1,38 @@
+# Fork-only: builds this branch (v1.15.1 + @actual-app/api 26.12.0) for the
+# marchese-homeserver cluster (amd64) and pushes it to GHCR. Exists only until
+# upstream releases with an API that sends X-Actual-File-Id on bank sync.
+name: ghcr-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag
+        required: true
+        default: v1.15.1-api26.12.0
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/actual-mcp:${{ inputs.tag }}
+        run: |
+          DOCKER_BUILDKIT=1 docker build --platform linux/amd64 \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE" .
+      - name: Push
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/actual-mcp:${{ inputs.tag }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
